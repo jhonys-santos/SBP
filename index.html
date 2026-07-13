@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de Produção - Wallac</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+<style>
+  :root {
+    --bg: #1B1B1B;
+    --amarelo: #FCBF04;
+    --card-bg: #262626;
+    --card-border: #3A3A3A;
+    --texto: #F2F2F2;
+    --texto-secundario: #A3A3A3;
+    --verde: #3BA35A;
+    --amarelo-alerta: #E0A800;
+    --vermelho: #D9463F;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--texto);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding: 20px;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  h1 {
+    font-size: 20px;
+    margin: 0;
+    color: var(--amarelo);
+  }
+
+  #status-conexao {
+    font-size: 12px;
+    color: var(--texto-secundario);
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(260px, 1fr));
+    gap: 14px;
+    overflow-x: auto;
+  }
+
+  .coluna {
+    background: rgba(255,255,255,0.03);
+    border-radius: 10px;
+    padding: 10px;
+    min-height: 200px;
+  }
+
+  .coluna-titulo {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--texto-secundario);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+    padding: 0 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-left: 4px solid var(--texto-secundario);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    cursor: grab;
+  }
+
+  .card.status-verde { border-left-color: var(--verde); }
+  .card.status-amarelo { border-left-color: var(--amarelo-alerta); }
+  .card.status-vermelho { border-left-color: var(--vermelho); }
+  .card.status-finalizado { border-left-color: var(--verde); opacity: 0.75; }
+
+  .card-id {
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  .card-produto {
+    font-size: 12px;
+    color: var(--texto-secundario);
+    margin-bottom: 6px;
+  }
+
+  .card-linha {
+    font-size: 12px;
+    color: var(--texto-secundario);
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 2px;
+  }
+
+  .tag-urgencia {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-top: 6px;
+    font-weight: 600;
+  }
+
+  .tag-urgencia.verde { background: rgba(59,163,90,0.18); color: var(--verde); }
+  .tag-urgencia.amarelo { background: rgba(224,168,0,0.18); color: var(--amarelo-alerta); }
+  .tag-urgencia.vermelho { background: rgba(217,70,63,0.18); color: var(--vermelho); }
+
+  button.acao {
+    width: 100%;
+    margin-top: 8px;
+    background: var(--amarelo);
+    color: #1B1B1B;
+    border: none;
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.acao:active { transform: scale(0.98); }
+
+  .vazio {
+    font-size: 12px;
+    color: var(--texto-secundario);
+    text-align: center;
+    padding: 20px 0;
+  }
+
+  @media (max-width: 900px) {
+    .board { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Painel de Produção — Wallac</h1>
+  <div id="status-conexao">Carregando...</div>
+</header>
+
+<div class="board">
+  <div class="coluna" data-status="A chegar">
+    <div class="coluna-titulo"><span>A chegar</span><span id="contagem-A chegar">0</span></div>
+    <div class="cards" id="col-A chegar"></div>
+  </div>
+  <div class="coluna" data-status="Recebido">
+    <div class="coluna-titulo"><span>Recebido</span><span id="contagem-Recebido">0</span></div>
+    <div class="cards" id="col-Recebido"></div>
+  </div>
+  <div class="coluna" data-status="Em produção">
+    <div class="coluna-titulo"><span>Em produção</span><span id="contagem-Em produção">0</span></div>
+    <div class="cards" id="col-Em produção"></div>
+  </div>
+  <div class="coluna" data-status="Finalizado">
+    <div class="coluna-titulo"><span>Finalizado</span><span id="contagem-Finalizado">0</span></div>
+    <div class="cards" id="col-Finalizado"></div>
+  </div>
+</div>
+
+<script>
+// ATENÇÃO: troque pela URL do seu deployment do Apps Script (Web App)
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby9qWssTblD2BCVIzcNWFzdMtYYOBIQwVfoxJ_IKWvMuVRFN04vluyg5cXm-LeVZRfu/exec';
+
+const COLUNAS = ['A chegar', 'Recebido', 'Em produção', 'Finalizado'];
+const PROXIMO_STATUS = {
+  'A chegar': 'Recebido',
+  'Recebido': 'Em produção',
+  'Em produção': 'Finalizado',
+  'Finalizado': null
+};
+const TEXTO_BOTAO = {
+  'A chegar': 'Marcar recebido',
+  'Recebido': 'Iniciar produção',
+  'Em produção': 'Finalizar'
+};
+
+const INTERVALO_POLLING = 20000; // 20s
+let arrastando = false;
+
+function diasRestantes(prazoISO) {
+  if (!prazoISO) return null;
+  const hoje = new Date();
+  hoje.setHours(0,0,0,0);
+  const prazo = new Date(prazoISO + 'T00:00:00');
+  return Math.round((prazo - hoje) / 86400000);
+}
+
+function corUrgencia(card) {
+  if (card.status === 'Finalizado') return 'finalizado';
+  const dias = diasRestantes(card.prazo_entrega);
+  if (dias === null) return 'verde';
+  if (dias <= 0) return 'vermelho';
+  if (dias <= 3) return 'amarelo';
+  return 'verde';
+}
+
+function formatarDataBR(iso) {
+  if (!iso) return '-';
+  const [ano, mes, dia] = iso.split('-');
+  return `${dia}/${mes}`;
+}
+
+function renderizarCard(card) {
+  const cor = corUrgencia(card);
+  const dias = diasRestantes(card.prazo_entrega);
+  const div = document.createElement('div');
+  div.className = `card status-${cor}`;
+  div.dataset.linha = card.linha_ltv;
+  div.dataset.status = card.status;
+
+  let tagTexto = '';
+  if (card.status !== 'Finalizado') {
+    if (dias !== null) {
+      if (dias < 0) tagTexto = `venceu há ${Math.abs(dias)}d`;
+      else if (dias === 0) tagTexto = 'vence hoje';
+      else tagTexto = `${dias}d restantes`;
+    }
+  } else {
+    tagTexto = 'concluído';
+  }
+
+  const botao = PROXIMO_STATUS[card.status]
+    ? `<button class="acao" onclick="mudarStatus(${card.linha_ltv}, '${PROXIMO_STATUS[card.status]}')">${TEXTO_BOTAO[card.status]}</button>`
+    : '';
+
+  div.innerHTML = `
+    <div class="card-id">#${card.id_venda} — ${card.nome_card || ''}</div>
+    <div class="card-produto">${card.produto || ''} · Qtd: ${card.quantidade || '-'}</div>
+    <div class="card-linha"><span>Produção até</span><span>${formatarDataBR(card.prazo_producao)}</span></div>
+    <div class="card-linha"><span>Entrega cliente</span><span>${formatarDataBR(card.prazo_entrega)}</span></div>
+    <span class="tag-urgencia ${cor === 'finalizado' ? 'verde' : cor}">${tagTexto}</span>
+    ${botao}
+  `;
+  return div;
+}
+
+function renderizarBoard(cards) {
+  const porColuna = { 'A chegar': [], 'Recebido': [], 'Em produção': [], 'Finalizado': [] };
+  cards.forEach(c => { if (porColuna[c.status]) porColuna[c.status].push(c); });
+
+  COLUNAS.forEach(status => {
+    const container = document.getElementById('col-' + status);
+    container.innerHTML = '';
+    if (porColuna[status].length === 0) {
+      container.innerHTML = '<div class="vazio">sem pedidos</div>';
+    } else {
+      porColuna[status].forEach(card => container.appendChild(renderizarCard(card)));
+    }
+    document.getElementById('contagem-' + status).textContent = porColuna[status].length;
+  });
+}
+
+async function carregarDados() {
+  if (arrastando) return; // não pisa em cima de um drag em andamento
+  try {
+    const resp = await fetch(APPS_SCRIPT_URL);
+    const dados = await resp.json();
+    if (dados.ok) {
+      renderizarBoard(dados.cards);
+      document.getElementById('status-conexao').textContent =
+        'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+    } else {
+      document.getElementById('status-conexao').textContent = 'Erro: ' + dados.erro;
+    }
+  } catch (err) {
+    document.getElementById('status-conexao').textContent = 'Sem conexão com a planilha';
+  }
+}
+
+function mudarStatus(linhaLtv, novoStatus) {
+  fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: JSON.stringify({ linha_ltv: linhaLtv, novo_status: novoStatus })
+  }).finally(() => setTimeout(carregarDados, 600));
+}
+
+// Drag and drop entre colunas (desktop)
+COLUNAS.forEach(status => {
+  const container = document.getElementById('col-' + status);
+  new Sortable(container, {
+    group: 'kanban-wallac',
+    animation: 150,
+    onStart: () => { arrastando = true; },
+    onEnd: (evt) => {
+      arrastando = false;
+      const novoStatus = evt.to.closest('.coluna').dataset.status;
+      const linha = evt.item.dataset.linha;
+      if (novoStatus !== evt.item.dataset.status) {
+        mudarStatus(Number(linha), novoStatus);
+      }
+    }
+  });
+});
+
+carregarDados();
+setInterval(carregarDados, INTERVALO_POLLING);
+</script>
+
+</body>
+</html>
