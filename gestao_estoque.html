@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestão de Estoque - SBP</title>
+<style>
+  :root {
+    --bg: #1B1B1B;
+    --amarelo: #FCBF04;
+    --card-bg: #262626;
+    --card-border: #3A3A3A;
+    --texto: #F2F2F2;
+    --texto-secundario: #A3A3A3;
+    --verde: #3BA35A;
+    --vermelho: #D9463F;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--texto);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    padding: 24px;
+  }
+
+  .container { max-width: 640px; margin: 0 auto; }
+
+  h1 {
+    font-size: 20px;
+    color: var(--amarelo);
+    margin-bottom: 4px;
+  }
+
+  .subtitulo {
+    font-size: 13px;
+    color: var(--texto-secundario);
+    margin-bottom: 20px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--texto-secundario);
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--card-border);
+  }
+
+  td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--card-border);
+    vertical-align: middle;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    background: #1E1E1E;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    color: var(--texto);
+    font-size: 13px;
+    font-family: inherit;
+  }
+
+  input:focus { outline: none; border-color: var(--amarelo); }
+
+  td.col-qtd { width: 90px; }
+  td.col-acoes { width: 130px; white-space: nowrap; }
+
+  button {
+    border: none;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-right: 4px;
+  }
+
+  button.salvar { background: var(--amarelo); color: #1B1B1B; }
+  button.remover { background: rgba(217,70,63,0.15); color: var(--vermelho); }
+  button.adicionar { background: var(--amarelo); color: #1B1B1B; width: 100%; padding: 10px; margin-top: 14px; }
+
+  .linha-nova td { background: rgba(252,191,4,0.04); }
+
+  #mensagem {
+    margin-top: 14px;
+    font-size: 13px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    display: none;
+  }
+
+  #mensagem.sucesso { background: rgba(59,163,90,0.15); color: var(--verde); display: block; }
+  #mensagem.erro { background: rgba(217,70,63,0.15); color: var(--vermelho); display: block; }
+
+  .vazio {
+    text-align: center;
+    color: var(--texto-secundario);
+    font-size: 13px;
+    padding: 20px;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Gestão de Estoque - SBP</h1>
+  <div class="subtitulo">Adicionar, editar ou remover produtos disponíveis para personalização.</div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Produto</th>
+        <th>Quantidade</th>
+        <th>Ações</th>
+      </tr>
+    </thead>
+    <tbody id="corpo-tabela">
+      <tr><td colspan="3" class="vazio">Carregando...</td></tr>
+    </tbody>
+    <tbody>
+      <tr class="linha-nova">
+        <td><input type="text" id="novo-produto" placeholder="Nome do produto novo"></td>
+        <td class="col-qtd"><input type="number" id="nova-quantidade" min="0" value="0"></td>
+        <td class="col-acoes"><button class="adicionar" onclick="adicionarProduto()">+ Adicionar</button></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div id="mensagem"></div>
+</div>
+
+<script>
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzgBS3myw4IhTHIftz6dV5v0HRYwZjV8t0L55A9lN8JSvv06RnpWLwxw4FbAdPRHfrB/exec';
+
+async function carregarEstoque() {
+  const corpo = document.getElementById('corpo-tabela');
+  try {
+    const resp = await fetch(APPS_SCRIPT_URL + '?acao=estoque_admin');
+    const dados = await resp.json();
+    if (!dados.ok) throw new Error(dados.erro);
+
+    if (dados.itens.length === 0) {
+      corpo.innerHTML = '<tr><td colspan="3" class="vazio">Nenhum produto cadastrado</td></tr>';
+      return;
+    }
+
+    corpo.innerHTML = '';
+    dados.itens.forEach(item => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input type="text" value="${item.produto}" id="produto-${item.linha}"></td>
+        <td class="col-qtd"><input type="number" min="0" value="${item.quantidade}" id="qtd-${item.linha}"></td>
+        <td class="col-acoes">
+          <button class="salvar" onclick="salvarProduto(${item.linha})">Salvar</button>
+          <button class="remover" onclick="removerProduto(${item.linha})">Remover</button>
+        </td>
+      `;
+      corpo.appendChild(tr);
+    });
+  } catch (err) {
+    corpo.innerHTML = '<tr><td colspan="3" class="vazio">Erro ao carregar estoque</td></tr>';
+  }
+}
+
+function mostrarMensagem(texto, tipo) {
+  const mensagem = document.getElementById('mensagem');
+  mensagem.textContent = texto;
+  mensagem.className = tipo;
+  setTimeout(() => { mensagem.style.display = 'none'; mensagem.className = ''; }, 4000);
+}
+
+async function enviar(payload) {
+  const resp = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  return resp.json();
+}
+
+async function adicionarProduto() {
+  const produto = document.getElementById('novo-produto').value.trim();
+  const quantidade = document.getElementById('nova-quantidade').value;
+
+  if (!produto) {
+    mostrarMensagem('Digite o nome do produto.', 'erro');
+    return;
+  }
+
+  const dados = await enviar({ acao: 'estoque_adicionar', produto, quantidade });
+  if (dados.ok) {
+    mostrarMensagem('Produto adicionado.', 'sucesso');
+    document.getElementById('novo-produto').value = '';
+    document.getElementById('nova-quantidade').value = '0';
+    carregarEstoque();
+  } else {
+    mostrarMensagem(dados.erro, 'erro');
+  }
+}
+
+async function salvarProduto(linha) {
+  const produto = document.getElementById('produto-' + linha).value.trim();
+  const quantidade = document.getElementById('qtd-' + linha).value;
+
+  const dados = await enviar({ acao: 'estoque_editar', linha, produto, quantidade });
+  if (dados.ok) {
+    mostrarMensagem('Alterações salvas.', 'sucesso');
+    carregarEstoque();
+  } else {
+    mostrarMensagem(dados.erro, 'erro');
+  }
+}
+
+async function removerProduto(linha) {
+  if (!confirm('Remover esse produto do estoque? Essa ação não pode ser desfeita.')) return;
+
+  const dados = await enviar({ acao: 'estoque_remover', linha });
+  if (dados.ok) {
+    mostrarMensagem('Produto removido.', 'sucesso');
+    carregarEstoque();
+  } else {
+    mostrarMensagem(dados.erro, 'erro');
+  }
+}
+
+carregarEstoque();
+</script>
+
+</body>
+</html>
